@@ -1,16 +1,44 @@
 import type { Analysis } from "@/lib/outputs";
+import type { RunAgreement } from "@/lib/agreement";
 
 const format = (number: number) => number.toFixed(2);
 
-export function AnalysisReport({ analysis, unit, id, title }: {
+function pooledDistribution(analysis: Analysis): Analysis["criteria_1"] {
+  const counts = [1, 2, 3, 4, 5].map((score) => ({
+    score,
+    count: analysis.criteria_1.counts_by_score[String(score)].count
+      + analysis.criteria_2.counts_by_score[String(score)].count,
+  }));
+  const total = counts.reduce((sum, { count }) => sum + count, 0);
+  const mean = counts.reduce((sum, { score, count }) => sum + score * count, 0) / total;
+  return {
+    mean,
+    population_standard_deviation: Math.sqrt(
+      counts.reduce((sum, { score, count }) => sum + count * (score - mean) ** 2, 0) / total,
+    ),
+    total_variation_from_uniform: counts.reduce(
+      (sum, { count }) => sum + Math.abs(count / total - 0.2), 0,
+    ) / 2,
+    counts_by_score: Object.fromEntries(
+      counts.map(({ score, count }) => [String(score), { count, percent: count * 100 / total }]),
+    ),
+  };
+}
+
+export function AnalysisReport({ analysis, unit, id, title, pooled = false, agreement }: {
   analysis: Analysis;
   unit: string;
   id: string;
   title: string;
+  pooled?: boolean;
+  agreement?: RunAgreement | null;
 }) {
+  const distributions = pooled
+    ? [pooledDistribution(analysis)]
+    : [analysis.criteria_1, analysis.criteria_2];
   const maxCount = Math.max(
     1,
-    ...[analysis.criteria_1, analysis.criteria_2].flatMap((criteria) =>
+    ...distributions.flatMap((criteria) =>
       Object.values(criteria.counts_by_score).map(({ count }) => count),
     ),
   );
@@ -27,17 +55,31 @@ export function AnalysisReport({ analysis, unit, id, title }: {
       <div className="difference">
         <div>
           <span className="metric-label">Mean absolute difference</span>
-          <p>Average difference between the two scores. 0 is identical; 4 is the maximum.</p>
+          <p>Average difference between first-pass criteria scores for each pair. 0 is identical; 4 is the maximum.</p>
         </div>
         <strong>{format(analysis.mean_absolute_difference)}</strong>
       </div>
-      <div className="distribution-grid">
-        {[analysis.criteria_1, analysis.criteria_2].map((criteria, index) => (
+      {agreement && (
+        <div className="difference">
+          <div>
+            <span className="metric-label">Average pass agreement (mean absolute difference)</span>
+            <p>
+              Average difference between the two passes for the same rubric and noun.
+              0 is identical; 4 is the maximum. Based on {agreement.scoreCount} scores
+              across {agreement.rubricCount} of {agreement.totalRubrics} rubrics.
+            </p>
+          </div>
+          <strong>{format(agreement.meanAbsoluteDifference)}</strong>
+        </div>
+      )}
+      <div className={`distribution-grid${pooled ? " pooled" : ""}`}>
+        {distributions.map((criteria, index) => (
           <article className="distribution" key={index}>
             <div className="card-title">
-              <span className={`number-tag tone-${index + 1}`}>0{index + 1}</span>
-              <h3>Criteria {index + 1}</h3>
+              {!pooled && <span className={`number-tag tone-${index + 1}`}>0{index + 1}</span>}
+              <h3>{pooled ? "Combined criteria" : `Criteria ${index + 1}`}</h3>
             </div>
+            {pooled && <p className="analysis-note">First-pass scores from both criteria are combined across all adjective-noun pairs.</p>}
             <dl className="metrics">
               <div><dt>Mean</dt><dd>{format(criteria.mean)}</dd></div>
               <div><dt>Population standard deviation</dt><dd>{format(criteria.population_standard_deviation)}</dd></div>

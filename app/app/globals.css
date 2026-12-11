@@ -64,6 +64,7 @@ h4 { margin: 0 0 16px; font-size: 12px; font-weight: 600; }
 .difference strong { font-size: 34px; font-weight: 500; letter-spacing: -.05em; }
 .distribution-grid, .criteria-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .distribution-grid { margin-top: 12px; }
+.distribution-grid.pooled { grid-template-columns: 1fr; }
 .distribution, .criteria-card { min-width: 0; border: 1px solid var(--line); background: #fff; }
 .distribution { padding: 22px; }
 .card-title, .criteria-header { display: flex; align-items: center; gap: 10px; }

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AnalysisReport } from "@/components/analysis";
 import { CriteriaCard } from "@/components/criteria-card";
-import { formatRun, getAdjectiveData, getAdjectives, getRunAnalysis } from "@/lib/outputs";
+import { formatRun, getAdjectiveData, getAdjectives, getRunAgreement, getRunAnalysis } from "@/lib/outputs";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +17,7 @@ export default async function RunPage({ params, searchParams }: PageProps<"/[run
     adjective ? getAdjectiveData(run, adjective) : null,
   ]);
   if (adjective && !selected) notFound();
+  const agreement = analysis ? await getRunAgreement(run, adjectives) : null;
 
   return (
     <main className="shell">
@@ -27,7 +28,7 @@ export default async function RunPage({ params, searchParams }: PageProps<"/[run
         <p className="lead">An overview of the scores and rubrics generated in this run.</p>
       </header>
       {analysis ? (
-        <AnalysisReport analysis={analysis} unit="adjective-noun pairs" id="run-analysis-heading" title="Run score analysis" />
+        <AnalysisReport analysis={analysis} unit="adjective-noun pairs" id="run-analysis-heading" title="Run score analysis" pooled agreement={agreement} />
       ) : (
         <p className="empty run-empty">No run-level analysis is available for this run. Select an adjective to view its analysis.</p>
       )}

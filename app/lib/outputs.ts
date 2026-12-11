@@ -2,6 +2,7 @@ import "server-only";
 
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
+import { summarizeAgreement } from "./agreement";
 
 export type Analysis = {
   noun_count: number;
@@ -63,6 +64,15 @@ export async function getRunAnalysis(run: string): Promise<Analysis | null> {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw error;
   }
+}
+
+export async function getRunAgreement(run: string, adjectives: string[]) {
+  const criteria = await Promise.all(adjectives.flatMap((adjective) =>
+    [1, 2].map((number) =>
+      readJson<Criteria>(path.join(outputDirectory, run, adjective, `criteria_${number}.json`)),
+    ),
+  ));
+  return summarizeAgreement(criteria);
 }
 
 export async function getAdjectiveData(run: string, adjective: string) {
