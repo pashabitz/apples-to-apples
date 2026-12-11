@@ -282,11 +282,21 @@ class DriverTests(unittest.TestCase):
                 (latest / "criteria_2.json").write_bytes(contents[1])
                 barrier = threading.Barrier(2, timeout=5)
                 calls = []
+                pass_counts = {}
+                lock = threading.Lock()
 
                 def grade(criteria, adjective, nouns, model):
                     calls.append((criteria, adjective, list(nouns), model))
+                    rubric = "first" if criteria["1"] == ["first 1", "more"] else "second"
+                    with lock:
+                        pass_counts[rubric] = pass_counts.get(rubric, 0) + 1
+                        pass_number = pass_counts[rubric]
                     barrier.wait()
-                    return {noun: 1 if criteria["1"] == ["first 1", "more"] else 5 for noun in nouns}
+                    score = (1 if pass_number == 1 else 2) if rubric == "first" else (5 if pass_number == 1 else 3)
+                    result = {noun: score for noun in nouns}
+                    if rubric == "first" and pass_number == 2:
+                        result[nouns[0]] = 1
+                    return result
 
                 stdout = io.StringIO()
                 Path("scores/20261209T164000/bright").mkdir(parents=True)
@@ -304,17 +314,22 @@ class DriverTests(unittest.TestCase):
                 output = Path("scores/20261209T164000/rare")
                 self.assertEqual((output / "criteria.json").read_bytes(), contents[0])
                 self.assertEqual((output / "criteria_2.json").read_bytes(), contents[1])
-                self.assertEqual(len(calls), 2)
-                self.assertEqual(calls[0][1:], calls[1][1:])
+                self.assertEqual(len(calls), 4)
+                self.assertTrue(all(call[1:] == calls[0][1:] for call in calls))
                 self.assertEqual(calls[0][1], "rare")
                 self.assertEqual(len(set(calls[0][2])), 30)
                 self.assertEqual(calls[0][3], "haiku")
                 first = json.loads((output / "scores.json").read_text())
                 second = json.loads((output / "scores_2.json").read_text())
-                self.assertEqual(set(first), set(calls[0][2]))
-                self.assertEqual(set(second), set(first))
-                self.assertEqual(set(first.values()), {1})
-                self.assertEqual(set(second.values()), {5})
+                self.assertEqual(set(first["scores"]), set(calls[0][2]))
+                self.assertEqual(set(second["scores"]), set(first["scores"]))
+                self.assertEqual(set(first["scores"].values()), {1})
+                self.assertEqual(first["scores_2"][calls[0][2][0]], 1)
+                self.assertEqual(set(first["scores_2"].values()), {1, 2})
+                self.assertAlmostEqual(first["agreement"]["mean_absolute_difference"], 29 / 30)
+                self.assertEqual(set(second["scores"].values()), {5})
+                self.assertEqual(set(second["scores_2"].values()), {3})
+                self.assertEqual(second["agreement"]["mean_absolute_difference"], 2)
                 analysis_text = (output / "analysis.json").read_text()
                 analysis = json.loads(analysis_text)
                 report = stdout.getvalue().split("Score analysis (30 nouns)\n", 1)[1]
@@ -388,7 +403,7 @@ class DriverTests(unittest.TestCase):
                     contextlib.redirect_stdout(io.StringIO()),
                 ):
                     driver.main()
-                    self.assertEqual(grade.call_count, 2)
+                    self.assertEqual(grade.call_count, 4)
                     self.assertTrue(all(call.args[3] == "jev" for call in grade.call_args_list))
                 for args in (
                     ["score_nouns.py", "absent", "--criteria-dir", str(explicit)],

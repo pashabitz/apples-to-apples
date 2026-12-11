@@ -24,11 +24,17 @@ export function CriteriaCard({ criteria, number }: { criteria: Criteria; number:
       </section>
       <section className="card-section">
         <div className="table-heading"><h4>Noun scores</h4><span>{Object.keys(criteria.scores).length} nouns</span></div>
+        {criteria.agreement && (
+          <p className="analysis-note">
+            Pass agreement (mean absolute difference): <strong>{criteria.agreement.mean_absolute_difference.toFixed(2)}</strong>.
+            {" "}0 means identical scores; 4 is the maximum difference.
+          </p>
+        )}
         <table>
-          <thead><tr><th scope="col">Noun</th><th scope="col">Score</th></tr></thead>
+          <thead><tr><th scope="col">Noun</th><th scope="col">{criteria.scores_2 ? "Pass 1" : "Score"}</th>{criteria.scores_2 && <th scope="col">Pass 2</th>}</tr></thead>
           <tbody>
             {Object.entries(criteria.scores).map(([noun, score]) => (
-              <tr key={noun}><td>{noun}</td><td><span className={`score-badge tone-${number}`}>{score}</span></td></tr>
+              <tr key={noun}><td>{noun}</td><td><span className={`score-badge tone-${number}`}>{score}</span></td>{criteria.scores_2 && <td><span className={`score-badge tone-${number}`}>{criteria.scores_2[noun]}</span></td>}</tr>
             ))}
           </tbody>
         </table>

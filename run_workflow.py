@@ -44,23 +44,28 @@ def process_adjective(
     generated = generate_rubrics(adjective, nouns, strategy)
     print(f"[{adjective}] Scoring both criteria with {model}...", flush=True)
     results = score_rubrics([criteria for criteria, _ in generated], adjective, nouns, model)
-    analysis = analyze_scores(results[0], results[1])
+    agreements = [analyze_scores(first, second)["mean_absolute_difference"] for first, second in results]
+    analysis = analyze_scores(results[0][0], results[1][0])
     report = format_score_analysis(analysis)
     print(f"[{adjective}] Score analysis:\n{report}", flush=True)
 
     directory.mkdir(exist_ok=False)
-    for index, ((criteria, prompt), scores) in enumerate(zip(generated, results), start=1):
+    for index, ((criteria, prompt), (scores, scores_2), agreement) in enumerate(
+        zip(generated, results, agreements), start=1
+    ):
         data = {
             "criteria": criteria_as_lines(criteria),
             "prompt": prompt.split("\n"),
             "scores": scores,
+            "scores_2": scores_2,
+            "agreement": {"mean_absolute_difference": agreement},
         }
         (directory / f"criteria_{index}.json").write_text(
             json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )
     write_score_analysis(directory, analysis, report)
     print(f"[{adjective}] Wrote results to {directory}", flush=True)
-    return results[0], results[1]
+    return results[0][0], results[1][0]
 
 
 def main() -> None:

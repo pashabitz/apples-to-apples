@@ -19,7 +19,9 @@ class CombinedWorkflowTests(unittest.TestCase):
     def test_batch_uses_shared_samples_and_saves_combined_outputs(self):
         samples = [["shared"] + [f"{prefix} {i}" for i in range(29)] for prefix in ("first", "second")]
         calls = []
-        barrier = threading.Barrier(2, timeout=5)
+        barriers = {adjective: threading.Barrier(2, timeout=5) for adjective in ("awkward", "cowardly")}
+        pass_counts = {}
+        lock = threading.Lock()
 
         def aspects(adjective, nouns):
             calls.append(("aspects", adjective, list(nouns)))
@@ -34,10 +36,17 @@ class CombinedWorkflowTests(unittest.TestCase):
         def grade(criteria, adjective, nouns, model):
             calls.append(("grade", adjective, list(nouns)))
             self.assertEqual(model, "haiku")
-            barrier.wait()
+            rubric = criteria[1]
+            with lock:
+                key = (adjective, rubric)
+                pass_counts[key] = pass_counts.get(key, 0) + 1
+                pass_number = pass_counts[key]
+            barriers[adjective].wait()
             score = (1 if adjective == "awkward" else 2) if criteria[1].startswith("First") else (
                 5 if adjective == "awkward" else 3
             )
+            if pass_number == 2:
+                score = score + 1 if score < 5 else 4
             return {noun: score for noun in nouns}
 
         with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as temporary:
@@ -83,6 +92,9 @@ class CombinedWorkflowTests(unittest.TestCase):
                         self.assertEqual(data["prompt"], [f"{name} prompt: {adjective}", "", "sample", ""])
                         self.assertEqual("\n".join(data["prompt"]), f"{name} prompt: {adjective}\n\nsample\n")
                         self.assertEqual(data["scores"], {noun: score for noun in nouns})
+                        second_pass = score + 1 if score < 5 else 4
+                        self.assertEqual(data["scores_2"], {noun: second_pass for noun in nouns})
+                        self.assertEqual(data["agreement"]["mean_absolute_difference"], 1)
                         self.assertEqual(data["criteria"]["1"], ["First 1", "line"] if index == 1 else ["Alternative 1"])
                     analysis = json.loads((directory / "analysis.json").read_text())
                     self.assertEqual(analysis["noun_count"], 30)
@@ -91,7 +103,7 @@ class CombinedWorkflowTests(unittest.TestCase):
                     self.assertTrue(report.startswith("Score analysis (30 nouns)\n"))
                     self.assertIn(report.rstrip("\n"), stdout.getvalue())
                     self.assertEqual([call[0] for call in adjective_calls[:3]], ["aspects", "first", "second"])
-                    self.assertEqual(len(adjective_calls), 5)
+                    self.assertEqual(len(adjective_calls), 7)
                     self.assertTrue(all(call[2] == nouns for call in adjective_calls))
                 global_analysis = json.loads((root / "analysis.json").read_text())
                 self.assertEqual(global_analysis["noun_count"], 60)
@@ -143,7 +155,7 @@ class CombinedWorkflowTests(unittest.TestCase):
                     contextlib.redirect_stdout(io.StringIO()),
                 ):
                     score.side_effect = lambda rubrics, adjective, nouns, model: [
-                        {noun: value for noun in nouns} for value in (1, 5)
+                        ({noun: value for noun in nouns}, {noun: value for noun in nouns}) for value in (1, 5)
                     ]
                     run_workflow.main()
                 adjective, nouns, strategy = generate.call_args.args
@@ -184,7 +196,8 @@ class CombinedWorkflowTests(unittest.TestCase):
                     patch("sys.argv", ["run_workflow.py", "--count", "2"]),
                     patch("run_workflow.generate_rubrics", side_effect=generate),
                     patch("run_workflow.score_rubrics", side_effect=lambda rubrics, adjective, nouns, model: [
-                        {noun: 3 for noun in nouns}, {noun: 4 for noun in nouns}
+                        ({noun: 3 for noun in nouns}, {noun: 3 for noun in nouns}),
+                        ({noun: 4 for noun in nouns}, {noun: 4 for noun in nouns}),
                     ]),
                     patch("run_workflow.write_score_analysis", side_effect=write_and_signal),
                     contextlib.redirect_stdout(io.StringIO()),
@@ -199,6 +212,23 @@ class CombinedWorkflowTests(unittest.TestCase):
                 self.assertFalse((root / "analysis.md").exists())
             finally:
                 os.chdir(original)
+
+    def test_incomplete_second_pass_is_rejected_before_writing(self):
+        criteria = {i: f"Level {i}" for i in range(1, 6)}
+        with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as temporary:
+            directory = Path(temporary) / "rare"
+            with (
+                patch("run_workflow.sample_nouns", return_value=["a", "b"]),
+                patch("run_workflow.generate_rubrics", return_value=[(criteria, "a"), (criteria, "b")]),
+                patch("run_workflow.score_rubrics", return_value=[
+                    ({"a": 1, "b": 2}, {"a": 1}),
+                    ({"a": 1, "b": 2}, {"a": 1, "b": 2}),
+                ]),
+                contextlib.redirect_stdout(io.StringIO()),
+                self.assertRaisesRegex(ValueError, "same non-empty set of nouns"),
+            ):
+                run_workflow.process_adjective("rare", directory)
+            self.assertFalse(directory.exists())
 
     def test_at_most_five_adjectives_run_concurrently(self):
         barrier = threading.Barrier(5, timeout=5)

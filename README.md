@@ -113,8 +113,8 @@ python scoring/score_nouns.py "mysterious" --criteria-dir ./criteria/20261209T04
 python scoring/score_nouns.py "mysterious" --model jev
 ```
 
-The script selects 30 red cards and scores the same nouns against both rubrics
-in parallel. Without `--criteria-dir`, it selects the latest timestamped
+The script selects 30 red cards and scores the same nouns twice against each rubric,
+with the rubrics scored in parallel. Without `--criteria-dir`, it selects the latest timestamped
 directory for the adjective under `./criteria/<timestamp>/`, including older
 timestamp names with UTC offsets.
 During the repeated fall-back hour, offset-free names are interpreted as the
@@ -126,10 +126,14 @@ criteria files must exist. It writes `scores.json`, `scores_2.json`, `analysis.j
 `criteria_2.json` to a new
 `./scores/<Pacific timestamp>/<adjective>/` directory. Existing directories
 for the same timestamp and adjective are never overwritten.
+Each scores JSON contains `scores` and `scores_2` (noun-to-score maps for
+the first and second passes) and `agreement.mean_absolute_difference`, the
+average absolute difference between passes for that rubric. Zero means identical
+scores and four is the maximum difference.
 
 The analysis is also printed to stdout with brief interpretations of the
 metrics and count bars (one `#` per noun). It reports mean absolute difference
-between the two scores for each noun, averaged across nouns, plus each rubric's
+between the first-pass scores for each noun, averaged across nouns, plus each rubric's
 mean, population standard deviation,
 total variation distance from an even distribution, and counts and percentages
 for all five grades. Total variation is zero for an even distribution; higher
@@ -141,7 +145,7 @@ generated integer-keyed dictionary or the JSON-loaded string-keyed dictionary
 and returns a noun-to-score dictionary. Older JSON files with string values are
 also supported. Nouns must be unique. The default model is Claude Haiku; select
 `--model jev` (or `model="jev"` in Python) for TypeSafe Jev. Each rubric makes
-one request per noun, sending the noun, adjective, and rubric to the chosen
+one request per noun per pass, sending the noun, adjective, and rubric to the chosen
 provider; requests may incur charges. Both models are instructed to use the
 rubric's thresholds without adding requirements. Haiku returns a validated
 integer score from 1 to 5. Jev returns a
@@ -177,7 +181,9 @@ receive the relevant data and may incur charges.
 The run creates `./output/<Pacific timestamp>/<adjective>/` with
 `criteria_1.json` and `criteria_2.json`, each containing `criteria` (score keys
 mapped to arrays of text lines), the generation `prompt` as an array of lines,
-and `scores` keyed by noun. Join the prompt lines with newline characters to
+and `scores`, `scores_2`, and `agreement` in the same format as the standalone
+scores files. The app displays both passes and their agreement when available;
+older outputs continue to display their single score. Join the prompt lines with newline characters to
 recover the exact prompt. It also writes `analysis.json` and `analysis.md` and prints the
 analysis report. After all adjectives succeed, the timestamp directory also
 contains `analysis.json` and `analysis.md` with the same metrics pooled across

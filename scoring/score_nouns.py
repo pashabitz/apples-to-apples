@@ -20,9 +20,15 @@ def score_rubrics(
     adjective: str,
     nouns: list[str],
     model: ScoringModel = "haiku",
-) -> list[dict[str, int]]:
+) -> list[tuple[dict[str, int], dict[str, int]]]:
+    def score_twice(rubric: Mapping[int, str] | Mapping[str, str | list[str]]) -> tuple[dict[str, int], dict[str, int]]:
+        return (
+            score_nouns(rubric, adjective, nouns, model),
+            score_nouns(rubric, adjective, nouns, model),
+        )
+
     with ThreadPoolExecutor(max_workers=2) as executor:
-        futures = [executor.submit(score_nouns, rubric, adjective, nouns, model) for rubric in rubrics]
+        futures = [executor.submit(score_twice, rubric) for rubric in rubrics]
         return [future.result() for future in futures]
 
 
@@ -84,7 +90,8 @@ def main() -> None:
     print(f"Scoring both criteria with {args.model} using {criteria_directory}...", flush=True)
     results = score_rubrics(rubrics, adjective, nouns, args.model)
 
-    analysis = analyze_scores(results[0], results[1])
+    agreements = [analyze_scores(first, second)["mean_absolute_difference"] for first, second in results]
+    analysis = analyze_scores(results[0][0], results[1][0])
     analysis_report = format_score_analysis(analysis)
     print(analysis_report, flush=True)
 
@@ -93,10 +100,14 @@ def main() -> None:
     directory = output_directory(scores_root, timestamp, adjective)
     print(f"Writing scores and criteria to {directory}...", flush=True)
     directory.mkdir(parents=True, exist_ok=False)
-    for index, (result, contents) in enumerate(zip(results, criteria_bytes), start=1):
+    for index, ((first, second), agreement, contents) in enumerate(zip(results, agreements, criteria_bytes), start=1):
         suffix = "" if index == 1 else "_2"
         with (directory / f"scores{suffix}.json").open("x", encoding="utf-8") as file:
-            json.dump(result, file, ensure_ascii=False, indent=2)
+            json.dump({
+                "scores": first,
+                "scores_2": second,
+                "agreement": {"mean_absolute_difference": agreement},
+            }, file, ensure_ascii=False, indent=2)
             file.write("\n")
         (directory / f"criteria{suffix}.json").write_bytes(contents)
     write_score_analysis(directory, analysis, analysis_report)

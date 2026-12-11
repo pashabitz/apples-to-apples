@@ -21,6 +21,8 @@ export type Criteria = {
   criteria: Record<string, string[] | string>;
   prompt: string[] | string;
   scores: Record<string, number>;
+  scores_2?: Record<string, number>;
+  agreement?: { mean_absolute_difference: number };
 };
 
 const outputDirectory = path.resolve(process.cwd(), "..", "output");
