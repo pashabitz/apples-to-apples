@@ -85,14 +85,10 @@ distribution and average score difference for its own sample.
 The function can also be called directly:
 
 ```python
-from criteria_gen.grading_criteria import (
-    generate_alternative_grading_criteria,
-    generate_grading_criteria,
-)
+from criteria_gen.grading_criteria import generate_grading_criteria
 
 nouns = ["a locked room", "a clock"]
 criteria = generate_grading_criteria("mysterious", nouns)
-alternative = generate_alternative_grading_criteria("mysterious", nouns, criteria)
 print(criteria[1], criteria[5])
 ```
 

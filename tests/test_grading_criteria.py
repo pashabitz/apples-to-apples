@@ -21,7 +21,6 @@ from criteria_gen.grading_criteria import (
     _Aspects,
     _Criteria,
     generate_aspects,
-    generate_alternative_grading_criteria,
     generate_grading_criteria,
 )
 
@@ -202,34 +201,6 @@ class CriteriaTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             _Criteria.model_validate({"1": "a", "2": "b", "3": "c", "4": "d"})
 
-    def test_alternative_includes_first_rubric_and_filters_sample_examples(self):
-        first = {i: f"First level {i}\nExamples: example {i}" for i in range(1, 6)}
-        response = _Criteria.model_validate({
-            str(i): {
-                "description": f"Alternative {i}",
-                "examples": [
-                    {"noun": "a clock", "explanation": "Remove this."},
-                    {"noun": "a lantern", "explanation": "Keep this."},
-                ],
-            } for i in range(1, 6)
-        })
-        with patch("criteria_gen.grading_criteria.structured_output", return_value=response) as call:
-            result = generate_alternative_grading_criteria("mysterious", ["a clock"], first)
-        prompt = call.call_args.args[0]
-        scores = "\n".join(
-            f"{i}: First level {i}\n   Examples: example {i}" for i in range(1, 6)
-        )
-        self.assertIn(f"First rubric:\n{scores}\n", prompt)
-        self.assertLess(prompt.index("First rubric:"), prompt.index("Sample nouns:"))
-        self.assertIn("distinct from the first rubric's focus", prompt)
-        self.assertTrue(prompt.endswith("Sample nouns:\n- a clock"))
-        self.assert_distribution_calibration(prompt)
-        self.assert_noun_coverage(prompt)
-        self.assertIn("Calibrate from scratch", prompt)
-        self.assertIn("Seek low correlation with the first rubric", prompt)
-        self.assertEqual(result[1], "Alternative 1\nExamples:\n- a lantern: Keep this.")
-        self.assertEqual(set(result), set(range(1, 6)))
-
     def assert_noun_coverage(self, prompt: str):
         normalized_prompt = " ".join(prompt.split())
         self.assertIn("criteria must work for people, situations, places, and abstract concepts", normalized_prompt)
@@ -269,14 +240,6 @@ class CriteriaTests(unittest.TestCase):
         self.assertIn("Examples:", lines)
         self.assertTrue(any(line.startswith("- a lantern:") for line in lines))
         self.assertTrue(any(line.startswith("- a clock:") for line in lines))
-
-    def test_alternative_rejects_invalid_first_rubric(self):
-        with patch("criteria_gen.grading_criteria.structured_output") as call:
-            for first in ({}, {i: "" for i in range(1, 6)}, {i: "ok" for i in range(2, 7)}):
-                with self.subTest(first=first), self.assertRaises(ValueError):
-                    generate_alternative_grading_criteria("bright", ["clock"], first)
-            call.assert_not_called()
-
 
 class ScriptTests(unittest.TestCase):
     def test_direct_script_execution(self):
