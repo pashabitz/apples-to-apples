@@ -173,26 +173,30 @@ forcing disagreement or compromising relevance or balance."""
 
     prompt += f"\n\nSample nouns:\n{sample_data}"
 
-    response = structured_output(prompt, _Criteria, max_tokens=2048)
     sample_nouns = {" ".join(noun.split()).casefold() for noun in nouns}
-    result = {}
-    for number, score in enumerate(
-        (response.score_1, response.score_2, response.score_3, response.score_4, response.score_5),
-        start=1,
-    ):
-        examples = [
-            f"{example.noun}: {example.explanation}"
-            for example in score.examples
-            if " ".join(example.noun.split()).casefold() not in sample_nouns
-        ]
-        text = score.description
-        if examples:
-            text += "\nExamples:\n" + "\n".join(f"- {example}" for example in examples)
-        result[number] = "\n".join(
-            part
-            for line in text.split("\n")
-            for part in (wrap(line, width=100, break_long_words=False, break_on_hyphens=False) or [""])
-        )
+    for attempt in range(1, 4):
+        response = structured_output(prompt, _Criteria, max_tokens=2048)
+        result = {}
+        for number, score in enumerate(
+            (response.score_1, response.score_2, response.score_3, response.score_4, response.score_5),
+            start=1,
+        ):
+            examples = [
+                f"{example.noun}: {example.explanation}"
+                for example in score.examples
+                if " ".join(example.noun.split()).casefold() not in sample_nouns
+            ]
+            text = score.description
+            if examples:
+                text += "\nExamples:\n" + "\n".join(f"- {example}" for example in examples)
+            result[number] = "\n".join(
+                part
+                for line in text.split("\n")
+                for part in (wrap(line, width=100, break_long_words=False, break_on_hyphens=False) or [""])
+            )
+        if all(len(text) >= 50 for text in result.values()):
+            break
+        print(f"Warning: criteria generation attempt {attempt}/3 produced a score shorter than 50 characters.", flush=True)
     return result, prompt
 
 

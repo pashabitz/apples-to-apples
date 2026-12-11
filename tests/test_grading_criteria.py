@@ -27,6 +27,41 @@ from criteria_gen.grading_criteria import (
 
 
 class CriteriaTests(unittest.TestCase):
+    def test_short_criteria_are_retried_until_all_scores_are_long_enough(self):
+        def response(short_score):
+            return _Criteria.model_validate({
+                str(number): {"description": "x" * (49 if number == short_score else 50), "examples": []}
+                for number in range(1, 6)
+            })
+
+        output = io.StringIO()
+        with (
+            patch("criteria_gen.grading_criteria.structured_output", side_effect=[response(3), response(None)]) as call,
+            contextlib.redirect_stdout(output),
+        ):
+            result = generate_grading_criteria("bright", ["lamp"])
+        self.assertEqual(call.call_count, 2)
+        self.assertTrue(all(len(text) == 50 for text in result.values()))
+        self.assertIn("warning", output.getvalue().lower())
+
+    def test_returns_latest_criteria_after_three_short_attempts(self):
+        responses = [
+            _Criteria.model_validate({
+                str(number): {"description": f"Attempt {attempt}", "examples": []}
+                for number in range(1, 6)
+            })
+            for attempt in range(1, 4)
+        ]
+        output = io.StringIO()
+        with (
+            patch("criteria_gen.grading_criteria.structured_output", side_effect=responses) as call,
+            contextlib.redirect_stdout(output),
+        ):
+            result = generate_grading_criteria("bright", ["lamp"])
+        self.assertEqual(call.call_count, 3)
+        self.assertEqual(result[1], "Attempt 3")
+        self.assertEqual(output.getvalue().lower().count("warning"), 3)
+
     def test_aspects_are_selected_using_adjective_and_sample(self):
         response = _Aspects(first="physical brightness", second="intellectual ability")
         with patch("criteria_gen.grading_criteria.structured_output", return_value=response) as call:
@@ -41,7 +76,7 @@ class CriteriaTests(unittest.TestCase):
                 generate_aspects("bright", ["lamp"])
 
     def test_generate_rubrics_uses_one_distinct_aspect_per_prompt(self):
-        response = _Criteria.model_validate({str(i): {"description": f"Level {i}", "examples": []} for i in range(1, 6)})
+        response = _Criteria.model_validate({str(i): {"description": f"Level {i}: " + "detailed criteria " * 3, "examples": []} for i in range(1, 6)})
         aspects = _Aspects(first="physical brightness", second="intellectual ability")
         with patch("criteria_gen.grading_criteria.structured_output", side_effect=[aspects, response, response]) as call:
             generated = generate_criteria.generate_rubrics("bright", ["lamp", "student"])
@@ -62,7 +97,7 @@ class CriteriaTests(unittest.TestCase):
 
     def test_literal_and_tongue_in_cheek_strategy_uses_fixed_aspects(self):
         response = _Criteria.model_validate({
-            str(i): {"description": f"Level {i}", "examples": []} for i in range(1, 6)
+            str(i): {"description": f"Level {i}: " + "detailed criteria " * 3, "examples": []} for i in range(1, 6)
         })
         with (
             patch("criteria_gen.generate_criteria.generate_aspects") as aspects,
@@ -129,7 +164,7 @@ class CriteriaTests(unittest.TestCase):
 
     def test_adjective_quotes_are_escaped_in_prompt(self):
         response = _Criteria.model_validate({
-            str(i): {"description": f"Level {i}", "examples": []} for i in range(1, 6)
+            str(i): {"description": f"Level {i}", "examples": [{"noun": "a lantern", "explanation": "It fits."}]} for i in range(1, 6)
         })
         adjective = 'a "quoted" word\nnext line'
         with patch("criteria_gen.grading_criteria.structured_output", return_value=response) as call:
@@ -310,13 +345,13 @@ class ScriptTests(unittest.TestCase):
 
     def test_samples_thirty_and_saves_exact_prompt_with_each_rubric(self):
         response = _Criteria.model_validate({
-            str(i): {"description": f"Level {i}", "examples": []} for i in range(1, 6)
+            str(i): {"description": f"Level {i}: " + "detailed criteria " * 3, "examples": []} for i in range(1, 6)
         })
         alternative = _Criteria.model_validate({
-            str(i): {"description": f"Alternative {i}", "examples": []} for i in range(1, 6)
+            str(i): {"description": f"Alternative {i}: " + "detailed criteria " * 3, "examples": []} for i in range(1, 6)
         })
-        rubric = {str(i): [f"Level {i}"] for i in range(1, 6)}
-        alternative_rubric = {str(i): [f"Alternative {i}"] for i in range(1, 6)}
+        rubric = {str(i): [f"Level {i}: " + "detailed criteria " * 2 + "detailed criteria"] for i in range(1, 6)}
+        alternative_rubric = {str(i): [f"Alternative {i}: " + "detailed criteria " * 2 + "detailed criteria"] for i in range(1, 6)}
         with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as temporary:
             original = Path.cwd()
             try:
@@ -403,7 +438,7 @@ class ScriptTests(unittest.TestCase):
 
     def test_existing_timestamp_directory_is_not_overwritten(self):
         response = _Criteria.model_validate({
-            str(i): {"description": f"Level {i}", "examples": []} for i in range(1, 6)
+            str(i): {"description": f"Level {i}", "examples": [{"noun": "a lantern", "explanation": "It fits."}]} for i in range(1, 6)
         })
         with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as temporary:
             original = Path.cwd()
