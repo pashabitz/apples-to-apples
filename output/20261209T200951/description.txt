@@ -1,0 +1,1 @@
+Mention green card term explicitly, since criteria are green card specific

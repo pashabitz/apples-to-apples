@@ -1,0 +1,1 @@
+Run scoring with Claude Haiku 4.5 instead of Jev

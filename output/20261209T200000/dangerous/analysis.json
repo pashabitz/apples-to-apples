@@ -1,0 +1,58 @@
+{
+  "noun_count": 30,
+  "mean_absolute_difference": 0.43333333333333335,
+  "criteria_1": {
+    "mean": 2.7333333333333334,
+    "population_standard_deviation": 1.0306416555826872,
+    "total_variation_from_uniform": 0.30000000000000004,
+    "counts_by_score": {
+      "1": {
+        "count": 3,
+        "percent": 10.0
+      },
+      "2": {
+        "count": 10,
+        "percent": 33.333333333333336
+      },
+      "3": {
+        "count": 11,
+        "percent": 36.666666666666664
+      },
+      "4": {
+        "count": 4,
+        "percent": 13.333333333333334
+      },
+      "5": {
+        "count": 2,
+        "percent": 6.666666666666667
+      }
+    }
+  },
+  "criteria_2": {
+    "mean": 2.3,
+    "population_standard_deviation": 1.1,
+    "total_variation_from_uniform": 0.23333333333333334,
+    "counts_by_score": {
+      "1": {
+        "count": 8,
+        "percent": 26.666666666666668
+      },
+      "2": {
+        "count": 11,
+        "percent": 36.666666666666664
+      },
+      "3": {
+        "count": 6,
+        "percent": 20.0
+      },
+      "4": {
+        "count": 4,
+        "percent": 13.333333333333334
+      },
+      "5": {
+        "count": 1,
+        "percent": 3.3333333333333335
+      }
+    }
+  }
+}
